@@ -1,0 +1,408 @@
+---
+title: "Frog presentation"
+author: "Nikols"
+date: "2026-10-27"
+output:
+  word_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+##Paper: McEwen, Brendan; Yeager, Justin; Veneat, Ana; Barnett, James (2025). Data from: Larger frogs are better mimics but are more risk-averse in a non-toxic poison frog [Dataset]. Dryad. https://doi.org/10.5061/dryad.905qfttxx
+
+#Takeaway on their behavior: they are more likely to enter the arena and enter more quickly in the morning. Activity as measured by squares crossed per minute and jumps per minute both increased when the light treatment was dark. Activity means are more complicated based on morning versus afternoon - the model didn't show significance for time of day with respect to squares crossed per minute, but it did show a significant change in jumps per minute (fewer jumps in the morning.)
+
+#Poison frog: Am. bilinguis
+#Non-toxic poison frog: Al. zaparo
+##Variables for color contrast and size ##Variables for behavior (using a different RMD for behavior and color because it got long and difficult to find anything): 
+#FocalFrog = each individual Al. zaparo frog
+#vids = individual video files
+#SVL = the length of the frog in mm (I'm going to rename this length)
+#DorsalColJND = chromatic contrast (dS)
+#DorsalLumJND = achromatic contrast (dL)
+
+##Variables for behavior: 
+#FocalFrog = unique alphanumeric code assigned to each individual Al. zaparo
+#vids = unique alphanumeric code assigned to each individual video file
+#Batch = batch of frogs collected and tested on the same days
+#Day = day of testing (1 or 2), nested within Batch
+#Round = round of testing (1 or 2), nested within Day
+#TimeOfDay = time block when the experiment was performed (morning or afternoon)
+#LightTmnt = lighting condition (dark = low light; light = high light)
+#SVL = the length of the frog in mm
+#entry = binary data on whether the frog enter the arena (1 = entered)
+#EntryLatency = time taken to enter the arena
+#SPMT = number of unique floor squares entered per minute on the arena floor
+#JPMT = activity - number of jumps performed per minute on the arena floor
+#DorsalColJND = chromatic contrast (dS) between focal Al. zaparo & Am. bilinguis
+#DorsalLumJND = achromatic contrast (dL) between focal Al. zaparo & Am. bilinguis
+
+```{r}
+library(tidyverse) 	#Used for data organization
+library(glmmTMB) #Performing data analysis
+library(car) #Comparing between models
+library(emmeans) 
+library(DHARMa)
+library(performance) # Checking model fit / assumptions
+library(ggplot2) # Plotting the data
+library(patchwork)
+library(readr)
+library(dplyr)
+library(corrplot)
+library(lme4)
+library(AICcmodavg)
+library(car)
+```
+```{r}
+Bdata <- read_csv("~/Desktop/Stats/Week 9/McEwen-etal-2025_BehaviourData.csv")%>%
+  mutate(across(where(is.character), as.factor)) #R wouldn't let me use the original code they supplied for setting factors but this seemed to work
+```
+
+```{r}
+#setting factors
+Bdata$Day <- as.factor(Bdata$Day) # making Day a factor
+Bdata$Batch <- as.factor(as.numeric(Bdata$Batch))
+Bdata$TimeOfDay <- factor(Bdata$TimeOfDay, # Make time of day an ordered factor with two levels - would it be easier if we make it binary instead? Some of the analyses get weird with factors unless we set it as numeric too.
+levels=c("Morning", "Afternoon"))
+Bdata$FocalFrog <- as.factor(Bdata$FocalFrog)
+Bdata$LightTmnt <- as.factor(Bdata$LightTmnt)
+```
+
+```{r}
+view(Bdata)
+summary(Bdata) #there are a lot of NAs. Binary variable: entry 
+```
+```{r}
+#removing the column "behavior" because it is just the data from entry as a non-binary variable
+Bdata$Behavior <- NULL
+#checking that the factors actually worked 
+str(Bdata)
+```
+##Probability of entry
+#Making a model and testing model assumptions (linear, normal distribution, variance)
+```{r}
+#model1: probability of frog entry
+model1 <- glmmTMB(entry ~ LightTmnt + TimeOfDay + SVL + DorsalColJND + DorsalLumJND + (1|Batch/Day/Round) + (1|FocalFrog), data = Bdata, family="binomial") #binomial because entry is binary
+simulateResiduals(fittedModel = model1, plot=T) #this is the type of residuals testing they used in the paper. Using a glmmTMB seems to only be necessary if we need to keep the Batch/Day/Round effect, but an anova did not seem to incidicate any of that as significant, so this may be changed later to a regular glm. TBD.
+```
+#Checking for collinearity and correlation
+#They used plot(check_collinearity(m1)) to check collinearity, but this package seems to be busted, and our usual methods don't work on glmmTMBs. I am going to do a corrplot here and then move on because I think we can just use glms for the two predictor variables that seem to be significant later on. I'm trying not to overcomplicate things.
+
+```{r}
+cor(Bdata[,c(5,8,10)]) #this were the only columns that didn't make corrplot freak out because it doesn't like factors or NA data
+ Bdata_cor <- cor(Bdata[,c(5,8,10)])
+ corrplot::corrplot(Bdata_cor, method ="circle") 
+```
+```{r}
+Anova(model1, type="III") #body size and time of day are significant.
+```
+```{r}
+model0 <- glmmTMB(entry ~ 1, data = Bdata, family="binomial")
+model1 <- glmmTMB(entry ~ LightTmnt + TimeOfDay + SVL + DorsalColJND + DorsalLumJND + (1|Batch/Day/Round) + (1|FocalFrog), data = Bdata, family="binomial")
+model2 <- glmmTMB(entry ~ TimeOfDay + SVL, data = Bdata, family="binomial") #best model: time and SVL with no interactions
+model3 <- glmmTMB(entry ~ TimeOfDay * SVL, data = Bdata, family="binomial") #second best model: time and SVL interacting
+model4 <-glmmTMB(entry ~ TimeOfDay, data = Bdata, family="binomial")
+model5 <- glmmTMB(entry ~ SVL, data = Bdata, family="binomial")
+(AICc(model0))
+(AICc(model1))
+(AICc(model2))
+(AICc(model3))
+(AICc(model4)) 
+(AICc(model5)) 
+```
+
+```{r}
+(delAICc0 <- AICc(model0)-AICc(model2))
+(delAICc1 <- AICc(model1)-AICc(model2))
+(delAICc2 <- AICc(model2)-AICc(model2))
+(delAICc3 <- AICc(model3)-AICc(model2))
+(delAICc4 <- AICc(model4)-AICc(model2))
+(delAICc5 <- AICc(model5)-AICc(model2))
+```
+
+```{r}
+# original paper used the following code to test for an interaction between these two variables
+m1.posthocinteraction <- glmmTMB(entry ~ LightTmnt + TimeOfDay*SVL + DorsalColJND + DorsalLumJND + (1|Batch/Day/Round) + (1|FocalFrog), data=Bdata, family="binomial")
+# Comparing the original additive model to the interactive model, found no significant difference. AICc values were also very close.
+anova(model1, m1.posthocinteraction)
+```
+#The following model was used by the original authors didn't consider frogs that didn't enter the arena, but we may go back in and reconsider this because it could still relate to "boldness" of behavior if the frogs were so significantly unbold that they didn't even enter.
+##Entry Latency
+```{r}
+# Moving on from looking at entry probability to entry latency (amount of time before entering)
+latmodel <- glmmTMB(EntryLatency ~ LightTmnt + SVL + TimeOfDay + DorsalColJND + DorsalLumJND + (1|Batch/Day/Round) + (1|FocalFrog), data=Bdata, family=Gamma(link="log")) #Changed to log family because the response is no longer binary. Plotting the residuals and checking model fit, and then I'm going to move on to using two models for just body size and time of day. 
+simulateResiduals(fittedModel=latmodel, plot=T)
+```
+
+```{r}
+# Compare the original additive model to the interactive model
+latmodel.posthocinteraction <- glmmTMB(EntryLatency ~ LightTmnt + SVL*TimeOfDay +
+DorsalColJND + DorsalLumJND + (1|Batch/Day/Round) + (1|FocalFrog), data=Bdata, family=Gamma(link="log"))
+anova(latmodel, latmodel.posthocinteraction) #this did not indicate any significant differences.
+#Looking for significant effects from the model, they are still body size and time of day.
+Anova(latmodel, type="III")
+```
+```{r}
+latmodel0 <- glmmTMB(EntryLatency ~ 1, data=Bdata, family=Gamma(link="log"))
+latmodel1 <- glmmTMB(EntryLatency ~ LightTmnt + SVL + TimeOfDay +
+DorsalColJND + DorsalLumJND + (1|Batch/Day/Round) + (1|FocalFrog), data=Bdata, family=Gamma(link="log"))
+latmodel2 <- glmmTMB(EntryLatency ~ SVL + TimeOfDay, data=Bdata, family=Gamma(link="log"))
+latmodel3 <- glmmTMB(EntryLatency ~ SVL * TimeOfDay, data=Bdata, family=Gamma(link="log"))
+latmodel4 <- glmmTMB(EntryLatency ~ SVL, data=Bdata, family=Gamma(link="log"))
+latmodel5 <- glmmTMB(EntryLatency ~ TimeOfDay, data=Bdata, family=Gamma(link="log"))
+latmodel6 <- glmmTMB(EntryLatency ~ LightTmnt + SVL * TimeOfDay +
+DorsalColJND + DorsalLumJND + (1|Batch/Day/Round) + (1|FocalFrog), data=Bdata, family=Gamma(link="log"))
+(AICc(latmodel0))
+(AICc(latmodel1)) #in this case, the best model includes all predictor variables and no interaction terms.
+(AICc(latmodel2))
+(AICc(latmodel3))
+(AICc(latmodel4))
+(AICc(latmodel5)) 
+(AICc(latmodel6)) #second best has SVL and Time of Day as interaction terms, but we ruled out earlier with the ANOVA that it doesn't make a significant difference. 
+```
+```{r}
+(delAICclat0 <- AICc(latmodel0)-AICc(latmodel1))
+(delAICclat1 <- AICc(latmodel1)-AICc(latmodel1))
+(delAICclat2 <- AICc(latmodel2)-AICc(latmodel1))
+(delAICclat3 <- AICc(latmodel3)-AICc(latmodel1))
+(delAICclat4 <- AICc(latmodel4)-AICc(latmodel1))
+(delAICclat5 <- AICc(latmodel5)-AICc(latmodel1))
+(delAICclat6 <- AICc(latmodel6)-AICc(latmodel1))
+```
+
+##Analyzing activity
+#Done as SPMT = squares of arena crossed per minute and JPMT = jumps per minute.
+
+```{r}
+hist(Bdata$SPMT) #skewed, log transform it
+```
+```{r}
+hist(log(Bdata$SPMT)) #much more normally distributed
+```
+```{r}
+#Analysizing the log transformed SPMT data with a Gaussian distribution. I still don't know how or why these families are chosen other than binomial
+squaremod <- glmmTMB(log(SPMT) ~ LightTmnt + TimeOfDay + SVL + DorsalColJND + DorsalLumJND + (1|Batch/Day/Round) + (1|FocalFrog), family="gaussian", data=Bdata)
+#Checking the residuals
+simulateResiduals(fittedModel=squaremod, plot=T) 
+```
+```{r}
+Anova(squaremod, type="III") #only light is significant
+```
+```{r}
+squaremod0 <- glmmTMB(log(SPMT) ~ 1, family="gaussian", data=Bdata)
+squaremod1 <- glmmTMB(log(SPMT) ~ LightTmnt + TimeOfDay + SVL + DorsalColJND + DorsalLumJND + (1|Batch/Day/Round) + (1|FocalFrog), family="gaussian", data=Bdata) #best model: all terms
+squaremod2 <- glmmTMB(log(SPMT) ~ LightTmnt + TimeOfDay, family="gaussian", data=Bdata)
+squaremod3 <- glmmTMB(log(SPMT) ~ LightTmnt * TimeOfDay, family="gaussian", data=Bdata)
+squaremod4 <- glmmTMB(log(SPMT) ~ LightTmnt, family="gaussian", data=Bdata)
+squaremod5 <- glmmTMB(log(SPMT) ~ TimeOfDay, family="gaussian", data=Bdata)
+(AICc(squaremod0))
+(AICc(squaremod1))
+(AICc(squaremod2)) 
+(AICc(squaremod3))
+(AICc(squaremod4))
+(AICc(squaremod5)) 
+```
+```{r}
+(delAICcsq0 <- AICc(squaremod0)-AICc(squaremod1))
+(delAICcsq1 <- AICc(squaremod1)-AICc(squaremod1))
+(delAICcsq2 <- AICc(squaremod2)-AICc(squaremod1))
+(delAICcsq3 <- AICc(squaremod3)-AICc(squaremod1))
+(delAICcsq4 <- AICc(squaremod4)-AICc(squaremod1))
+(delAICcsq5 <- AICc(squaremod5)-AICc(squaremod1))
+```
+
+```{r}
+boxplot(SPMT ~ LightTmnt, data = Bdata, ylab = "Squares crossed (per minute)", xlab = "Light Treatment") #they crossed more squares when it was dark
+boxplot(log(SPMT) ~ LightTmnt, data = Bdata, ylab = "log Squares crossed (per minute)", xlab = "Light Treatment") #there are fewer outliers when it's log transformed but still a lot of variation. Needs further testing
+```
+#Jumps per minute
+```{r}
+hist(Bdata$JPMT)
+hist(log(Bdata$JPMT)) #much better
+```
+```{r}
+jumpmod <- glmmTMB(log(JPMT) ~ LightTmnt + SVL + TimeOfDay + DorsalColJND + DorsalLumJND + (1|Batch/Day/Round) + (1|FocalFrog), family="gaussian", data=Bdata)
+#Checking the residuals
+simulateResiduals(fittedModel=jumpmod, plot=T) #these lines look a little curvier but it says no significant problems detected
+```
+```{r}
+Anova(jumpmod, type="III") #light treatment and time of day are significant. Going to make models for both jumps per minute and squares per minute incorporating time of day and light treatment (even though the squares per min anova didn't indicate significance of time. Doing it anyway. I will do model selection in a moment to justify this)
+```
+```{r}
+jumpmod.posthocinteraction <- glmmTMB(log(JPMT) ~ LightTmnt*TimeOfDay + SVL +
+DorsalColJND + DorsalLumJND + (1|Batch/Day/Round) + (1|FocalFrog), family="gaussian", data=Bdata)
+anova(jumpmod, jumpmod.posthocinteraction) #interaction term not significant.
+```
+```{r}
+#jumps model selection
+jumpmod0 <- glmmTMB(log(JPMT) ~ 1, family="gaussian", data=Bdata)
+jumpmod1 <- glmmTMB(log(JPMT) ~ LightTmnt + SVL + TimeOfDay + DorsalColJND + DorsalLumJND + (1|Batch/Day/Round) + (1|FocalFrog), family="gaussian", data=Bdata)
+jumpmod2 <- glmmTMB(log(JPMT) ~ LightTmnt + TimeOfDay, family="gaussian", data=Bdata)
+jumpmod3 <- glmmTMB(log(JPMT) ~ LightTmnt * TimeOfDay, family="gaussian", data=Bdata)
+jumpmod4 <- glmmTMB(log(JPMT) ~ LightTmnt, family="gaussian", data=Bdata)
+jumpmod5 <- glmmTMB(log(JPMT) ~ TimeOfDay, family="gaussian", data=Bdata)
+(AICc(jumpmod0))
+(AICc(jumpmod1)) #best model: all terms
+(AICc(jumpmod2))
+(AICc(jumpmod3))
+(AICc(jumpmod4))
+(AICc(jumpmod5)) 
+```
+```{r}
+(delAICcjm0 <- AICc(jumpmod0)-AICc(jumpmod1))
+(delAICcjm1 <- AICc(jumpmod1)-AICc(jumpmod1))
+(delAICcjm2 <- AICc(jumpmod2)-AICc(jumpmod1))
+(delAICcjm3 <- AICc(jumpmod3)-AICc(jumpmod1))
+(delAICcjm4 <- AICc(jumpmod4)-AICc(jumpmod1))
+(delAICcjm5 <- AICc(jumpmod5)-AICc(jumpmod1))
+```
+#First plot (adapted from original paper): Probability of Entry
+```{r}
+EntryData <- Bdata
+EntryData$TimeOfDay <- factor(EntryData$TimeOfDay,
+levels = c("Morning", "Afternoon"))
+# Calculate the means +/- 95% CI from the model for each light treatment
+sqemm <- emmeans(squaremod1, "LightTmnt", type="response")
+SquaresPairwiseData <- as.data.frame(sqemm)
+summary(SquaresPairwiseData)
+```
+
+
+```{r}
+# Set treatment level order as Dark (low light) first, then Light (high light)
+SquaresPairwiseData$LightTmnt <- factor(SquaresPairwiseData$LightTmnt,
+levels = c("Dark", "Light"))
+# Data for Jumps per Minute Plot
+# Calculate the means +/- 95% CI from the model for
+# each time of day within each light treatment
+# And each
+jmemm <- emmeans(jumpmod1, ~ LightTmnt * TimeOfDay)
+JumpPairwiseData <- as.data.frame(jmemm)
+#Taking the exponent of the mean, SE, & 95% CI
+JumpPairwiseData
+```
+
+
+```{r}
+# to transform data back into jumps per minute
+JumpPairwiseData[,c(3:4,6:7)]<- exp(JumpPairwiseData[,c(3:4,6:7)])
+# Set light treatment level order as Dark (low) first, then Light (high)
+JumpPairwiseData$LightTmnt <- factor(JumpPairwiseData$LightTmnt,
+levels = c("Dark", "Light"))
+# Set time of day order as Morning first, then Afternoon
+JumpPairwiseData$TimeOfDay <- factor(JumpPairwiseData$TimeOfDay,
+levels = c("Morning", "Afternoon"))
+```
+
+```{r}
+#Plot below is entry probability for morning and afternoon, may be better as a box plot including morning/afternoon AND light treatment. The tradeoff is that we won't be able to plot it based on frog size too. 
+(EntryProbPlot <- ggplot(data = EntryData, aes(x = SVL, y = entry, color = TimeOfDay)) +
+scale_color_manual(values = c("Morning" = "blue","Afternoon" = "orange"), name = "Time of Day") +
+geom_point(alpha = 0.5,
+shape = 20,
+position = position_jitter(height = 0.005)) +
+labs(x = "SVL (mm)",
+y = "Entry Probability") +
+scale_x_continuous(limits = c(0, 30), breaks = seq(0, 30, 5)) +
+scale_y_continuous(limits = c(-0.05, 1.05), breaks = seq(0, 1, 0.2)) +
+geom_smooth(method = "glm", method.args=list(family = "binomial"), se = T,
+alpha = 0.5, size = 1) +
+theme_bw() +
+theme(axis.line = element_line(colour = "black"),
+      axis.title.y = element_text(size = 9, face = "bold"),
+      axis.title.x = element_text(size = 9, face = "bold"), 
+      axis.text.x = element_text(size = 8, face = "bold"),
+      axis.text.y = element_text(size = 8, face = "bold"),
+      axis.ticks.y = element_line(linewidth = 0.7),
+      axis.ticks.x = element_line(linewidth = 0.7),
+      legend.position = c(0.12, 0.8),
+      legend.title = element_text(size = 6, face = "bold"),
+      legend.text = element_text(size = 6, face = "bold"),
+      legend.key = element_rect(color = NA, fill = NA)))
+```
+```{r}
+# Entry Latency - please note this plot looks insane because as we've established, body size doesn't have a strong correlation. Either we can try to represent this differently or just leave it and explain that.
+(EntryLatencyPlot <-
+ggplot(data = EntryData,
+aes(x = SVL, y = EntryLatency, group = TimeOfDay, colour = TimeOfDay)) +
+geom_point(aes(fill = TimeOfDay), alpha = 0.5, shape = 20, size = 1) +
+scale_color_manual(values = c("Morning" = "blue",
+"Afternoon" = "orange"),
+name = "Time of Day") +
+geom_smooth(method = "lm", se = T) +
+labs(x = "SVL (mm)",
+y = "Entry latency (s)") +
+scale_x_continuous(limits = c(0, 30), breaks = seq(0, 30, 5)) +
+scale_y_continuous(limits = c(0, 1000), breaks = seq(0, 1000, 200)) +
+scale_fill_discrete(breaks = c("Morning", "Afternoon")) +
+geom_smooth(method = "glm", method.args = list(family = "binomial"), se = T,
+alpha = 0.5, size = 1) +
+theme_bw() +
+theme(axis.line = element_line(colour = "black"),
+      axis.title.y = element_text(size = 9, face = "bold"), axis.title.x = element_text(size = 9, face = "bold"),
+      axis.text.x = element_text(size = 8, face = "bold"),
+      axis.text.y = element_text(size = 8, face = "bold"),
+      axis.ticks.y = element_line(linewidth = 0.7),
+axis.ticks.x = element_line(linewidth = 0.7)) +
+guides(fill = "none") +
+guides(group = "none") +
+theme(legend.position = c(0.12, 0.8),
+      legend.title = element_text(size = 6, face = "bold"), 
+      legend.text = element_text(size = 6, face = "bold"),
+      legend.key = element_rect(color = NA, fill = NA)))
+```
+```{r}
+#Squares per minute plot, I don't know if I put in the error bars correctly
+(SquaresMeansPlot <-
+ggplot(data = SquaresPairwiseData,
+aes(x = LightTmnt, y = response, color = LightTmnt)) +
+geom_point(size = 2) +
+  geom_errorbar(aes(ymin = SquaresPairwiseData$asymp.LCL,
+                    ymax = SquaresPairwiseData$asymp.UCL), width = 0.2) +
+scale_y_continuous(limits = c(0, 10), breaks = seq(0, 10, 2)) +
+scale_color_manual(
+values = c("Light" = "black", "Dark" = "black"),
+name = "Treatment") +
+labs(x = "Lighting",
+y = "Average Activity (squares/min)") +
+theme_bw() +
+theme(axis.line = element_line(colour = "black"),
+      axis.title.y = element_text(size = 9, face = "bold"),
+      axis.title.x = element_text(size = 9, face = "bold"),
+      axis.text.x = element_text(size = 8, face = "bold"),
+      axis.text.y = element_text(size = 8, face = "bold"),
+      axis.ticks.y = element_line(linewidth = 0.7),
+      axis.ticks.x = element_line(linewidth = 0.7)))
+```
+```{r}
+#Jumps per minute plot
+(JumpMeansPlot <-
+ggplot(data = JumpPairwiseData,
+aes(x = JumpPairwiseData$LightTmnt, y = JumpPairwiseData$emmean, group = TimeOfDay,
+color = TimeOfDay)) +
+geom_point(size = 2, position=position_dodge(width=1)) +
+ geom_errorbar(aes(ymin = JumpPairwiseData$asymp.LCL, ymax = JumpPairwiseData$asymp.UCL), width = 0.2, position=position_dodge(width=1)) +
+scale_y_continuous(limits = c(0, 10), breaks = seq(0, 10, 2)) +
+scale_color_manual(values = c("Morning" = "blue",
+"Afternoon" = "orange"),
+name = "Time of Day") +
+labs(x = "Lighting",
+y = "Average Activity (jumps/min)") +
+theme_bw() +
+theme(axis.line = element_line(colour = "black"),axis.title.y = element_text(size = 9, face = "bold")) +
+theme(axis.title.x = element_text(size = 9, face = "bold")) +
+theme(axis.text.x = element_text(size = 8, face = "bold")) +
+theme(axis.text.y = element_text(size = 8, face = "bold")) +
+theme(axis.ticks.y = element_line(linewidth = 0.7)) +
+theme(axis.ticks.x = element_line(linewidth = 0.7)) +
+guides(fill = "none") +
+guides(group = "none") +
+theme(legend.position = c(0.25, 0.2)) +
+theme(legend.title = element_text(size = 6, face = "bold")) +
+theme(legend.text = element_text(size = 6, face = "bold")) +
+theme(legend.key = element_rect(color = NA, fill = NA))
+)
+```
+
