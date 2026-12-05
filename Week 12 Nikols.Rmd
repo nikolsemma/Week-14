@@ -1,0 +1,240 @@
+---
+title: "Week12"
+author: "Nikols"
+date: "2026-12-04"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Week 11/12 Machine Learning. Worked with Danielle, Alyssa, Megan, and Caeden. 
+# Assignment 1: Take the AVONET dataset and split it into a training, validation, and test dataset. In future steps, you will be investigating if there is a relationship between tarsus length and hand-wing index. In R, generate an 80:10:10 split, so that 80% of the data is training, 10% in validation, and 10% in test. Use the following questions as your guide.
+# 1A: What other variables in the data should you consider when generating this 80:10:10 split, and how would you make sure those variables are accounted for when generating the splits? Ensure your code splits by those variables.
+#We will have to consider body mass and wing length because these will presumably both play a role in both tarsus length and hand-wing index. I will finish answering this question later because I don't really know how to split it with this in mind other than making sure all four variables are evenly distributed across all three splits? Also mass has one or more extreme outliers based on the maximum in the summary being listed as 111000.0 which, correct me if I'm wrong, doesn't sound like birds. This could also be sex dependent so I'm keeping that variable in there for now as well. 
+
+# 1B: Of the variables you identified above, do you see any issues with sample size in those categories? If yes, ensure that you account for that in your code, if needed.
+
+# Assignment 2: Run a linear regression and a quadratic regression on your data. Run the code on the training data first, then see which regression equation fits your data better using the validation dataset (with the predict() function). Finally, once you have decided which regression works best, run it on the test dataset (with the predict() function).
+
+# Assignment 3: Does your model have too much bias or variance? If so, how do you know? Can you tell with this dataset?
+```{r}
+library(car)
+library(tidyverse)
+library(readr) 
+library(corrplot)
+library(AICcmodavg)
+AVONETdataset <- read_csv("~/Desktop/Stats/Week 11/AVONET Supplementary dataset 1.csv")
+AVONETdataset$`Hand.Wing.Index` <- AVONETdataset$`Hand-Wing.Index` #replaced because the name of this column was giving me issues
+summary(AVONETdataset)
+```
+```{r}
+#Generating an 80 training:10 validation:10 test data split:
+df <- AVONETdataset %>% select(Species3,Family3,Order3,Tarsus.Length,Hand.Wing.Index,Mass,Wing.Length) 
+#dataframe of just the relevant variables for this assignment. If we were specifically interested in testing how other values impact the relationship between tarsus length and hand wing index, I would include them, but this dataset is already very large.
+split <- sample(x = c("train","validation","test"), size = nrow(df), replace = TRUE, prob = c(0.8,0.1,0.1)) 		
+#Randomly assigns rows of the data frame to “train”, “valid”, or “test” and assigns each row in df to group 1, 2, or 3. Including replace = TRUE draws from df using the probability weight specified: 1, 2, or 3
+training <- df[split == "train",] 		#80% (8,023 rows) 
+validation <- df[split == "validation",] 	#10% (998 rows)
+test <- df[split == "test",] 	#10% (972; note: the way that we have it now, the split will change if you run the code from the beginning again - I am going to try below to separate it out into different datasets entirely)
+print(training, n = 15)
+```
+
+```{r}
+print(validation, n = 15)
+```
+```{r}
+print(test, n = 15)
+```
+```{r}
+write.csv(training, "trainingdata.csv")
+traindf <- read_csv("trainingdata.csv")
+write.csv(validation, "validation.csv")
+valdf <- read_csv("validation.csv")
+write.csv(test, "test.csv")
+testdf <- read_csv("test.csv")
+```
+
+```{r}
+view(traindf)
+```
+
+##Assignment 2: linear and quadratic regressions.
+
+```{r}
+#first I want to know which ones are are correlated variables
+plot(Tarsus.Length ~ Hand.Wing.Index , data = traindf)
+library(corrplot)
+ data_cor <- cor(traindf[,c(5:8)])
+ data_cor
+ corrplot::corrplot(data_cor, method ="circle") #Hand wing index is actually the least correlated with tarsus length out of all of these
+```
+
+```{r}
+#looking for the outlier mentioned earlier
+hist(traindf$Mass)
+hist(traindf$Hand.Wing.Index)
+hist(traindf$Wing.Length)
+```
+
+```{r}
+hist(traindf$Tarsus.Length)
+hist(log(traindf$Tarsus.Length)) #this looks much better
+```
+
+```{r}
+hist(traindf$Wing.Length)
+hist(log(traindf$Wing.Length))
+hist((traindf$Wing.Length)^2)
+hist(1/(traindf$Wing.Length)) #none of these look much better
+```
+
+
+```{r}
+#finding the mass outlier:
+lower_bound <- quantile(traindf$Mass, 0)
+lower_bound 
+upper_bound <- quantile(traindf$Mass, 0.999)
+upper_bound
+outlier_ind <- which( traindf$Mass < lower_bound | traindf$Mass > upper_bound)
+outlier_ind
+```
+```{r}
+traindf[outlier_ind, "Mass"] #Based on this, I only want to get rid of the 111,000 value because even if log transformed, this will likely fall outside of the range of normal distribution. Without further statistical tests this could just be normal bird variation and I don't want to completely exclude all large birds just for being large. That's sad.
+```
+```{r}
+cleantraindf <- traindf[-7866,]
+summary(cleantraindf)
+ data_cor2 <- cor(cleantraindf[,c(5:8)])
+ data_cor2
+ corrplot::corrplot(data_cor2, method ="circle") #making sure the correlations haven't changed from taking out one big bird
+```
+
+```{r}
+hist(cleantraindf$Mass)
+hist(log(cleantraindf$Mass)) #now this is normally distributed
+```
+
+
+```{r}
+mod1 <- lm(Tarsus.Length ~ Hand.Wing.Index , data = cleantraindf)
+summary(mod1)
+```
+```{r}
+logmod1 <- lm(log(Tarsus.Length) ~ Hand.Wing.Index , data = cleantraindf)
+summary(logmod1)
+```
+
+```{r}
+mod2 <- lm(Tarsus.Length ~ Hand.Wing.Index + I(Hand.Wing.Index^2), data = cleantraindf)
+summary(mod2)
+logmod2 <- lm(log(Tarsus.Length) ~ Hand.Wing.Index + I(Hand.Wing.Index^2), data = cleantraindf)
+summary(logmod2)
+```
+
+```{r}
+mod3 <- lm(Tarsus.Length ~ I(Hand.Wing.Index^2), data = cleantraindf)
+summary(mod3)
+logmod3 <- lm(log(Tarsus.Length) ~ I(Hand.Wing.Index^2), data = cleantraindf)
+summary(logmod3)
+```
+
+```{r}
+plot(mod1)
+plot(mod2) 
+plot(mod3)
+#none of these look like a good fit at first glance, the QQ plots are wild and the R squared values are also bad. Switching to a bottom-up approach with all of the variables and then I'll tackle transforming the data further as needed. Something definitely needs to be either log transformed or a quadratic, but which variable...
+```
+
+```{r}
+plot(logmod1)
+plot(logmod2)
+plot(logmod3) #these are all better than the above.
+```
+
+
+```{r}
+mod4 <- lm(Tarsus.Length ~ Hand.Wing.Index + log(Mass) + Wing.Length, data = cleantraindf)
+summary(mod4)
+plot(mod4)
+logmod4 <- lm(log(Tarsus.Length) ~ Hand.Wing.Index + log(Mass) + Wing.Length, data = cleantraindf)
+summary(logmod4)
+plot(logmod4)
+```
+```{r}
+mod5 <- lm(Tarsus.Length ~ Hand.Wing.Index + I(Hand.Wing.Index^2) + log(Mass) + Wing.Length, data = cleantraindf)
+summary(mod5)
+plot(mod5) 
+logmod5 <- lm(log(Tarsus.Length) ~ Hand.Wing.Index + I(Hand.Wing.Index^2) + log(Mass) + Wing.Length, data = cleantraindf)
+summary(logmod5)
+plot(logmod5) 
+```
+
+```{r}
+mod6 <- lm(I(Tarsus.Length^2) ~ Hand.Wing.Index + log(Mass) + Wing.Length, data = cleantraindf)
+summary(mod6) 
+plot(mod6) #no. This is way worse. Ignore this model.
+```
+
+```{r}
+mod7 <- lm(Tarsus.Length ~ Hand.Wing.Index + I(Hand.Wing.Index^2) + log(Mass) + Wing.Length + log(Wing.Length), data = cleantraindf)
+summary(mod7) 
+plot(mod7)
+logmod7 <- lm(log(Tarsus.Length) ~ Hand.Wing.Index + I(Hand.Wing.Index^2) + log(Mass) + Wing.Length + log(Wing.Length), data = cleantraindf)
+summary(logmod7) 
+plot(logmod7)
+```
+
+```{r}
+mod8 <- lm(Tarsus.Length ~ Hand.Wing.Index + I(Hand.Wing.Index^2) + log(Mass) + log(Wing.Length), data = cleantraindf)
+summary(mod8) 
+plot(mod8)
+logmod8 <- lm(log(Tarsus.Length) ~ Hand.Wing.Index + I(Hand.Wing.Index^2) + log(Mass) + log(Wing.Length), data = cleantraindf)
+summary(logmod8) 
+plot(logmod8)
+```
+
+
+```{r}
+AICc(mod1)
+AICc(mod2)
+AICc(mod3)
+AICc(mod4)
+AICc(mod5)
+AICc(mod6)
+AICc(mod7)
+AICc(mod8)
+AICc(logmod1)
+AICc(logmod2) 
+AICc(logmod3)
+AICc(logmod4) 
+AICc(logmod5) 
+#skipped log of tarsus length in mod 6 because I did tarsus length squared for this one
+AICc(logmod7) #best model - AICc = 921.0246 and adjusted R squared = 0.8101
+AICc(logmod8) 
+```
+```{r}
+AICc(mod1) - AICc(logmod7)
+AICc(mod2) - AICc(logmod7)
+AICc(mod3) - AICc(logmod7)
+AICc(mod4) - AICc(logmod7)
+AICc(mod5) - AICc(logmod7)
+AICc(mod6) - AICc(logmod7)
+AICc(mod7) - AICc(logmod7)
+AICc(mod8) - AICc(logmod7)
+AICc(logmod1) - AICc(logmod7)
+AICc(logmod2) - AICc(logmod7)
+AICc(logmod3) - AICc(logmod7)
+AICc(logmod4) - AICc(logmod7)
+AICc(logmod5) - AICc(logmod7)
+AICc(logmod7) - AICc(logmod7)
+AICc(logmod8) - AICc(logmod7)
+```
+```{r}
+plot(Hand.Wing.Index + I(Hand.Wing.Index^2) ~ log(Tarsus.Length), data=cleantraindf)
+```
+```{r}
+plot(Hand.Wing.Index + I(Hand.Wing.Index^2) + log(Mass) + Wing.Length + log(Wing.Length) ~ log(Tarsus.Length), data = cleantraindf)
+```
+
