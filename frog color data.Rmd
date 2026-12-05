@@ -85,6 +85,12 @@ plot(glmBright) #this QQ plot looks closer to linear and the red loess line look
 ```
 
 ```{r}
+hist(data$DorsalColJND)
+hist(data$SVL) #Both are nomally distributed-ish, with a tail at the higher values
+```
+
+
+```{r}
 plot(glmColor,1) #this looks like a fan shape to me which the website I was reading to remind myself what residuals are says is bad, but I'm sticking with what the paper did for this model because we're more interested in behavior anyway.
 hist(glmColor$residuals) #this is slightly outside of what I would call normally distributed and is very slightly right skewed. I think that means we should use family = Gamma or an exponential/log transform the data or something like that instead of gaussian?
 plot(glmColor, 2) #this should fit on the QQ residuals line which (as established earlier) it does. 
@@ -92,21 +98,55 @@ plot(glmColor, 2) #this should fit on the QQ residuals line which (as establishe
 
 
 ```{r}
+hist(data$DorsalLumJND) #skewed
+hist(data$SVL)
 plot(glmBright,1)
-hist(glmBright$residuals) #this one is more heavily right skewed.
-plot(glmBright, 2) #also looks right skewed. If this happens on the test this variable should probably be log transformed which I'm going to give a try - if you're reading this and I never do that, it's because I am moving on to look at the behavior data instead for now because it's more important.
+hist(glmBright$residuals) #residuals also more heavily right skewed.
+plot(glmBright, 2) #also looks right skewed. If this happens on the test this variable should probably be log transformed which I'm going to give a try - but their final model did not do this because they used a gaussian distribution. We will see which one fits better.
 ```
 #Correlation: 
 ```{r}
 plot(data[,])
-cor(data[,3:5]) ##calculates correlation. Default type = Pearson. Will give you R values (NOT R SQUARED). The data point correlated with itself will = 1.0. Correlated is 0.98 or above. A negative indicates a negative relationship. This is a correlation structure. To plot it as a graph, you need this package:
+cor(data[,3:5]) ##calculates correlation. Default type = Pearson. Will give you R values (NOT R SQUARED). The data point correlated with itself will = 1.0. Correlated is 0.98 or above. Data indicates that as size increases, difference between coloration of the mimic and poison frog decreases, while difference in relative brightness increases.
  data_cor <- cor(data[,3:5])
  corrplot::corrplot(data_cor, method ="circle") 
 ```
 
 ```{r}
-
+summary(glmColor)
 ```
+
+```{r}
+modLogColor <- glm(log(DorsalColJND) ~ SVL, family = "gaussian", data = data)
+summary(modLogColor) #this has a much better AICc. Plotting with this but keeping the original plot that we adapted using the paper's code and model below it, I don't know which one conveys the data more clearly. This way makes it linear but then it can't be directly compared to the brightness contrast data.
+```
+
+```{r}
+ggplot(data = data) + 
+  geom_point(aes(x = SVL, y = log(DorsalColJND))) + 
+  geom_smooth(aes(x = SVL, y = log(DorsalColJND)), method = "lm") +
+  theme_bw() + 
+  theme(panel.grid.major = element_blank()) + #gets rid of ggplot's gray and white grid background
+  theme(panel.grid.minor = element_blank()) + 
+  ylab("log of Chromatic Contrast (Delta_S)") + 
+  xlab("Frog size (SVL mm)") + 
+  theme(legend.title = element_blank()) + 
+  theme(legend.background = element_rect(linetype = "solid", color = "black")) 
+```
+
+```{r}
+ggplot(data = data) + 
+  geom_point(aes(x = SVL,y = DorsalLumJND)) + 
+  geom_smooth(aes(x = SVL, y = DorsalLumJND), method = "lm") +
+  theme_bw() + 
+  theme(panel.grid.major = element_blank()) + 
+  theme(panel.grid.minor = element_blank()) + 
+  ylab("Achromatic Contrast (Delta_L)") + 
+  xlab("Frog Size (SVL mm)") + 
+  theme(legend.title = element_blank()) + 
+  theme(legend.background = element_rect(linetype = "solid", color = "black"))
+```
+
 ##BELOW: attempt at replicating plots originally from the paper's RMD with changes made as needed. I'm keeping this in here in case we decide to include these figures during the presentation.
 ```{r}
 ggplot(data = single.SVL.contrastvals) + 
