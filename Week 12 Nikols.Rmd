@@ -2,29 +2,34 @@
 title: "Week12"
 author: "Nikols"
 date: "2026-12-04"
-output: html_document
+output:
+  word_document: default
+  html_document: default
 ---
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
-## Week 11/12 Machine Learning. Worked with Danielle, Alyssa, Megan, and Caeden. 
+## Week 11/12 Machine Learning. Worked with Danielle, Alyssa, Megan, Laura, and Caeden. 
 # Assignment 1: Take the AVONET dataset and split it into a training, validation, and test dataset. In future steps, you will be investigating if there is a relationship between tarsus length and hand-wing index. In R, generate an 80:10:10 split, so that 80% of the data is training, 10% in validation, and 10% in test. Use the following questions as your guide.
 # 1A: What other variables in the data should you consider when generating this 80:10:10 split, and how would you make sure those variables are accounted for when generating the splits? Ensure your code splits by those variables.
-#We will have to consider body mass and wing length because these will presumably both play a role in both tarsus length and hand-wing index. I will finish answering this question later because I don't really know how to split it with this in mind other than making sure all four variables are evenly distributed across all three splits? Also mass has one or more extreme outliers based on the maximum in the summary being listed as 111000.0 which, correct me if I'm wrong, doesn't sound like birds. This could also be sex dependent so I'm keeping that variable in there for now as well. 
+#We will have to consider body mass and wing length because these will presumably both play a role in both tarsus length and hand-wing index. Also mass has one or more extreme outliers based on the maximum in the summary being listed as 111000.0 which, correct me if I'm wrong, doesn't sound like birds. This could also be sex dependent but I don’t want to deal with non numerical data right now.
 
 # 1B: Of the variables you identified above, do you see any issues with sample size in those categories? If yes, ensure that you account for that in your code, if needed.
+# No, even in the two datasets comprising only 10% of the original, every variable still has a reasonable sample size because there were 10,000 observations. 
 
 # Assignment 2: Run a linear regression and a quadratic regression on your data. Run the code on the training data first, then see which regression equation fits your data better using the validation dataset (with the predict() function). Finally, once you have decided which regression works best, run it on the test dataset (with the predict() function).
 
 # Assignment 3: Does your model have too much bias or variance? If so, how do you know? Can you tell with this dataset?
+# I can't answer this. The models only looking at tarsus length and hand-wing index are terrible fits regardless of if you use machine learning to assess that or not. 
 ```{r}
 library(car)
 library(tidyverse)
 library(readr) 
 library(corrplot)
 library(AICcmodavg)
+library(ggplot2)
 AVONETdataset <- read_csv("~/Desktop/Stats/Week 11/AVONET Supplementary dataset 1.csv")
 AVONETdataset$`Hand.Wing.Index` <- AVONETdataset$`Hand-Wing.Index` #replaced because the name of this column was giving me issues
 summary(AVONETdataset)
@@ -211,7 +216,7 @@ AICc(logmod3)
 AICc(logmod4) 
 AICc(logmod5) 
 #skipped log of tarsus length in mod 6 because I did tarsus length squared for this one
-AICc(logmod7) #best model - AICc = 921.0246 and adjusted R squared = 0.8101
+AICc(logmod7) #best model - AICc = 817.27 and adjusted R squared = 0.8148
 AICc(logmod8) 
 ```
 ```{r}
@@ -237,4 +242,204 @@ plot(Hand.Wing.Index + I(Hand.Wing.Index^2) ~ log(Tarsus.Length), data=cleantrai
 ```{r}
 plot(Hand.Wing.Index + I(Hand.Wing.Index^2) + log(Mass) + Wing.Length + log(Wing.Length) ~ log(Tarsus.Length), data = cleantraindf)
 ```
+```{r}
+#Run predictions on the validation dataset to establish the better fit model
+prediction1 <- predict(mod1, newdata = valdf)
+prediction2 <- predict(mod2, newdata = valdf)
+prediction3 <- predict(mod3, newdata = valdf)
+prediction4 <- predict(mod4, newdata = valdf)
+prediction5 <- predict(mod5, newdata = valdf)
+prediction6 <- predict(mod6, newdata = valdf)
+prediction7 <- predict(mod7, newdata = valdf)
+prediction8 <- predict(mod8, newdata = valdf)
+prediction9 <- predict(logmod1, newdata = valdf)
+prediction10 <- predict(logmod2, newdata = valdf)
+prediction11 <- predict(logmod3, newdata = valdf)
+prediction12 <- predict(logmod4, newdata = valdf)
+prediction13 <- predict(logmod5, newdata = valdf)
+prediction14 <- predict(logmod7, newdata = valdf)
+prediction15 <- predict(logmod8, newdata = valdf)
+# Next step is calculating RMSE (Root Mean Squared Error) - this can be done in other ways too according to the internet, but we never actually went over how to do this in R, so I chose a random technique.
+rmse1 <- sqrt(mean((valdf$Tarsus.Length - prediction1)^2))
+rmse2 <- sqrt(mean((valdf$Tarsus.Length - prediction2)^2))
+rmse3 <- sqrt(mean((valdf$Tarsus.Length - prediction1)^2))
+rmse4 <- sqrt(mean((valdf$Tarsus.Length - prediction2)^2))
+rmse5 <- sqrt(mean((valdf$Tarsus.Length - prediction3)^2))
+rmse6 <- sqrt(mean((valdf$Tarsus.Length - prediction4)^2))
+rmse7 <- sqrt(mean((valdf$Tarsus.Length - prediction5)^2))
+rmse8 <- sqrt(mean((valdf$Tarsus.Length - prediction6)^2))
+rmse9 <- sqrt(mean((valdf$Tarsus.Length - prediction7)^2))
+rmse10 <- sqrt(mean((valdf$Tarsus.Length - prediction8)^2))
+rmse11 <- sqrt(mean((valdf$Tarsus.Length - prediction9)^2))
+rmse12 <- sqrt(mean((valdf$Tarsus.Length - prediction10)^2))
+rmse13 <- sqrt(mean((valdf$Tarsus.Length - prediction11)^2))
+rmse14 <- sqrt(mean((valdf$Tarsus.Length - prediction12)^2))
+rmse15 <- sqrt(mean((valdf$Tarsus.Length - prediction13)^2))
+# Comparing results (we want the lowest value)
+print(paste("Model 1 RMSE:", rmse1))
+print(paste("Model 2 RMSE:", rmse2))
+print(paste("Model 3 RMSE:", rmse3))
+print(paste("Model 4 RMSE:", rmse4))
+print(paste("Model 5 RMSE:", rmse5))
+print(paste("Model 6 RMSE:", rmse6))
+print(paste("Model 7 RMSE:", rmse7))
+print(paste("Model 8 RMSE:", rmse8))
+print(paste("logModel 1 RMSE:", rmse1))
+print(paste("logModel 2 RMSE:", rmse2))
+print(paste("logModel 3 RMSE:", rmse3))
+print(paste("logModel 4 RMSE:", rmse4))
+print(paste("logModel 5 RMSE:", rmse5))
+print(paste("logModel 6 RMSE:", rmse6))
+print(paste("logModel 7 RMSE:", rmse7))
+print(paste("logModel 8 RMSE:", rmse8))
+```
+```{r}
+#The output is very similar for model 7 and log model 7. I would interpret this as meaning they all fit the data roughly equally well, going back into the training dataset now to further refine the models. 
+```
+
+```{r}
+#Trying out the models that the predict function liked 
+mod1_val <- lm(log(Tarsus.Length) ~ Hand.Wing.Index + I(Hand.Wing.Index^2) + log(Mass) + Wing.Length, data = valdf)
+mod2_val <- lm(I(Tarsus.Length^2) ~ Hand.Wing.Index + log(Mass) + Wing.Length, data = valdf)
+mod3_val <- lm(Tarsus.Length ~ Hand.Wing.Index + I(Hand.Wing.Index^2) + log(Mass) + Wing.Length + log(Wing.Length), data = valdf)
+mod4_val <- lm(log(Tarsus.Length) ~ Hand.Wing.Index + I(Hand.Wing.Index^2) + log(Mass) + Wing.Length + log(Wing.Length), data = valdf)
+```
+
+```{r}
+summary(mod1_val)
+plot(mod1_val)
+```
+```{r}
+summary(mod2_val)
+plot(mod2_val)
+```
+
+```{r}
+summary(mod3_val)
+plot(mod3_val)
+```
+```{r}
+summary(mod4_val)
+plot(mod4_val)
+```
+#These honestly all still look bad. Should the X and Y variables flipped in this whole assignment?? 
+```{r}
+mod9 <- lm(Hand.Wing.Index ~ Tarsus.Length, data = cleantraindf)
+logmod9 <- lm(Hand.Wing.Index ~ log(Tarsus.Length), data = cleantraindf)
+mod10 <- lm((Hand.Wing.Index + I(Hand.Wing.Index^2)) ~ Tarsus.Length, data = cleantraindf)
+mod11 <- lm((Hand.Wing.Index + I(Hand.Wing.Index^2)) ~ log(Tarsus.Length), data = cleantraindf)
+mod12 <- lm((I(Hand.Wing.Index^2)) ~ Tarsus.Length, data = cleantraindf)
+logmod11 <- lm((I(Hand.Wing.Index^2)) ~ log(Tarsus.Length), data = cleantraindf)
+mod13 <- lm(Hand.Wing.Index ~ Tarsus.Length + log(Mass) + Wing.Length, data = cleantraindf)
+mod14 <- lm(Hand.Wing.Index ~ log(Tarsus.Length) + log(Mass) + Wing.Length, data = cleantraindf)
+mod15 <- lm(Hand.Wing.Index ~ I(Tarsus.Length^2) + log(Mass) + Wing.Length, data = cleantraindf)
+mod16 <- lm((Hand.Wing.Index + I(Hand.Wing.Index^2)) ~ I(Tarsus.Length^2) + log(Mass) + Wing.Length, data = cleantraindf)
+```
+```{r}
+#Run predictions on the validation dataset to establish the better fit model
+prediction9 <- predict(mod9, newdata = valdf)
+prediction10 <- predict(mod10, newdata = valdf)
+prediction11 <- predict(mod11, newdata = valdf)
+prediction12 <- predict(mod12, newdata = valdf)
+prediction13 <- predict(mod13, newdata = valdf)
+prediction14 <- predict(mod14, newdata = valdf)
+prediction15 <- predict(mod15, newdata = valdf)
+prediction16 <- predict(mod16, newdata = valdf)
+# calculating RMSE (Root Mean Squared Error)
+rmse9 <- sqrt(mean((valdf$Hand.Wing.Index - prediction9)^2))
+rmse10 <- sqrt(mean((valdf$Hand.Wing.Index - prediction10)^2))
+rmse11 <- sqrt(mean((valdf$Hand.Wing.Index - prediction11)^2))
+rmse12 <- sqrt(mean((valdf$Hand.Wing.Index - prediction12)^2))
+rmse13 <- sqrt(mean((valdf$Hand.Wing.Index - prediction13)^2))
+rmse14 <- sqrt(mean((valdf$Hand.Wing.Index - prediction14)^2))
+rmse15 <- sqrt(mean((valdf$Hand.Wing.Index - prediction15)^2))
+rmse16 <- sqrt(mean((valdf$Hand.Wing.Index - prediction16)^2))
+# Comparing results (we want the lowest value)
+print(paste("Model 1 RMSE:", rmse1))
+print(paste("Model 2 RMSE:", rmse2))
+print(paste("Model 3 RMSE:", rmse3))
+print(paste("Model 4 RMSE:", rmse4))
+print(paste("Model 5 RMSE:", rmse5))
+print(paste("Model 6 RMSE:", rmse6))
+print(paste("Model 7 RMSE:", rmse7))
+print(paste("Model 8 RMSE:", rmse8))
+print(paste("logModel 1 RMSE:", rmse1))
+print(paste("logModel 2 RMSE:", rmse2))
+print(paste("logModel 3 RMSE:", rmse3))
+print(paste("logModel 4 RMSE:", rmse4))
+print(paste("logModel 5 RMSE:", rmse5))
+print(paste("logModel 6 RMSE:", rmse6))
+print(paste("logModel 7 RMSE:", rmse7))
+print(paste("logModel 8 RMSE:", rmse8))
+print(paste("Model 9 RMSE:", rmse9))
+print(paste("Model 10 RMSE:", rmse10))
+print(paste("Model 11 RMSE:", rmse11))
+print(paste("Model 12 RMSE:", rmse12))
+print(paste("Model 13 RMSE:", rmse13))
+print(paste("Model 14 RMSE:", rmse14))
+print(paste("Model 15 RMSE:", rmse15))
+print(paste("Model 16 RMSE:", rmse16))
+```
+#That was the issue. Now the best fit model is model 14: lm(Hand.Wing.Index ~ log(Tarsus.Length) + log(Mass) + Wing.Length).
+#Second and third best fit (equal): model 13 = lm(Hand.Wing.Index ~ Tarsus.Length + log(Mass) + Wing.Length); model 15 = lm(Hand.Wing.Index ~ I(Tarsus.Length^2) + log(Mass) + Wing.Length)
+
+```{r}
+#Moving on to test data: 
+prediction17 <- predict(mod13, newdata = testdf)
+prediction18 <- predict(mod14, newdata = testdf)
+prediction19 <- predict(mod15, newdata = testdf)
+# calculating RMSE (Root Mean Squared Error)
+rmse17 <- sqrt(mean((valdf$Hand.Wing.Index - prediction17)^2))
+rmse18 <- sqrt(mean((valdf$Hand.Wing.Index - prediction18)^2))
+rmse19 <- sqrt(mean((valdf$Hand.Wing.Index - prediction19)^2))
+# Comparing results (we want the lowest value)
+print(paste("Model 1 RMSE:", rmse1))
+print(paste("Model 2 RMSE:", rmse2))
+print(paste("Model 3 RMSE:", rmse3))
+print(paste("Model 4 RMSE:", rmse4))
+print(paste("Model 5 RMSE:", rmse5))
+print(paste("Model 6 RMSE:", rmse6))
+print(paste("Model 7 RMSE:", rmse7))
+print(paste("Model 8 RMSE:", rmse8))
+print(paste("logModel 1 RMSE:", rmse1))
+print(paste("logModel 2 RMSE:", rmse2))
+print(paste("logModel 3 RMSE:", rmse3))
+print(paste("logModel 4 RMSE:", rmse4))
+print(paste("logModel 5 RMSE:", rmse5))
+print(paste("logModel 6 RMSE:", rmse6))
+print(paste("logModel 7 RMSE:", rmse7))
+print(paste("logModel 8 RMSE:", rmse8))
+print(paste("Model 9 RMSE:", rmse9))
+print(paste("Model 10 RMSE:", rmse10))
+print(paste("Model 11 RMSE:", rmse11))
+print(paste("Model 12 RMSE:", rmse12))
+print(paste("Model 13 RMSE:", rmse13))
+print(paste("Model 14 RMSE:", rmse14))
+print(paste("Model 15 RMSE:", rmse15))
+print(paste("Model 16 RMSE:", rmse16))
+print(paste("Model 17 RMSE:", rmse17))
+print(paste("Model 18 RMSE:", rmse18))
+print(paste("Model 19 RMSE:", rmse19))
+```
+#Established that the best model is as follows: lm(Hand.Wing.Index ~ log(Tarsus.Length) + log(Mass) + Wing.Length). However, this does not correspond with R squared values, that assessment is purely based on root mean squared error.
+```{r}
+plot(mod14)
+summary(mod14)
+```
+
+```{r}
+#model 14 = lm(Hand.Wing.Index ~ log(Tarsus.Length) + log(Mass) + Wing.Length, data=testdf).
+#model 13 = lm(Hand.Wing.Index ~ Tarsus.Length + log(Mass) + Wing.Length, data=testdf) 
+#model 15 = lm(Hand.Wing.Index ~ (Tarsus.Length^2) + log(Mass) + Wing.Length, data=testdf)
+#honestly i can't figure out how to get these three lines on the plot, I don't know why I always struggle with this so much when there is more than one model
+
+ggplot(data = testdf, aes(Tarsus.Length, Hand.Wing.Index)) +
+ geom_point(size=0.5)
+```
+```{r}
+ggplot(data = testdf, aes(log(Tarsus.Length), Hand.Wing.Index)) +
+ geom_point(size=0.5)
+#You can see the data better here but that is not a relationship, which I already knew six hours ago.
+```
+
 
