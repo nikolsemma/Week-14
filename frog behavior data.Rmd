@@ -45,16 +45,38 @@ knitr::opts_chunk$set(echo = TRUE)
 #The response for achromatic contrast analysis was DorsalLumJND (difference between the brightness of the coloration of Al. zaparo and Am. bilinguis). The predictor was body size. The same discussion about covariates for chromatic contrast applies here.
 #Final models for behavior analyses included the response variables Entry, Entry latency, Jumps per minute, and Squares crossed per minute. The predictors were light treatment, time of day (morning or afternoon), SVL (body size), DorsalColJND (chromatic contrast), DorsalLumJND (achromatic contrast), the Batch/Day/Round as a nested set of variables, and the individual focal frog.
 
+## Create tables for the categorical variables. Create dot charts, boxplots, histograms, etc., for numerical data, by group as warranted. Explore the association between numerical variables using scatterplots or correlation plots.
+#See code below.
+
+##Compute descriptive statistics of the datasets (e.g., mean, median, standard deviation, etc.)
+#Generated using the summary function for each model.
+
+##Discuss any outliers or notable group differences.
+#There were none that were deemed significant. There was natural variation in almost every variable, but nothing that flagged our attention for further testing/compensation based on being multiple standard deviations outside of the mean or a solitary data point that fell outside of the range of the model. 
+
 ## Discuss whether the experimental design is balanced and discuss sample sizes. Discuss any improvements to experimental design could be made, if applicable.
 # They do have a robust sample size with 90 frogs and multiple batches of testing. However, they used far fewer Am. bilinguis, only 5 in total. This may not be enough to account for individual variation in the natural coloration and body size of the frogs Al. zaparo have evolved to mimic in nature. This is less relevant for the behavioral testing, although I do think it would have more robustly supported their claims if they did behavioral analyses of the Al. zaparo as well as a control. There is balance in the number of trials conducted across day 1 and 2 (176 and 175, respectively) and the number of frogs tested each day. Likewise, there was an even spread of light treatment and time of day (morning/afternoon) tests. Each individual frog was tested around 4 times with only a few that were 3 or less. Only conducting tests for 2 days is limited and the results could be more robust if they were tested for longer or seasonally to limit the stress of repeated handling and exposure to the arena. Their study did not account for sex of the frogs, which could be a confounding variable. 
 
-##Discuss any outliers or notable group differences.
+## Visualize the data with some form of dimensionality reduction technique (PCA, DFA, LDA, NMDS, etc.) as appropriate for your dataset.
+#TBD...
+
+
+
+
+## Depending on the dataset in question, analyze with some form of linear regression (be it generalized, mixed, ordinary, ANOVA, MANCOVA, phylogenetic, etc).
+#We have used generalized or mixed models and ANOVA for all of them because at least one variable has been a categorical variable in every set of analyses.
+
+##Validate all assumptions of the data required for the analysis of your choice.
+#Data that was not linear and normally distributed was fit to a glm of either a binomial family, for the binary entry/no entry response variable, a gaussian glm for color, or Gamma(link="log") for the entry latency because frogs had a majority tendency to either enter the arena quickly or a small minority that lingered or didn't enter at all. The same pattern was seen for time in the arena, where frogs who entered quickly (again, the majority of them) spent a much longer time in the arena, but this never ended up being incorporated into a best fit model. Collinearity was also tested when multiple variables were used and it was found to be negligible.
+
+##If applicable, perform model selection using AICc.
+#See code below.
 
 ##Describe your justification of why your models were chosen.
-#Fit of residuals/QQplot, Anova, AICc values mostly 
+#Visual exploration of the data, fit of residuals/QQplots, Anova, and finally AICc values were chosen to narrow down significant variables and find the best fit model. The final models for mimicry (chromatic and achromatic contrast) and behavior (entry into the arena, amount of time before entering the arena, jumps per minute, and squares of the arena crossed per minute) all depended on this combination of tests.
 
 ##Evaluate the results with respect to your hypothesis.
-#Behavior data indicated the Al. zaparo are more likely to enter the arena and enter more quickly in the morning. Activity as measured by squares crossed per minute and jumps per minute both increased when the light treatment was dark. Activity means are more complicated based on morning versus afternoon - the model didn't show significance for time of day with respect to squares crossed per minute, but it did show a significant change in jumps per minute (fewer jumps in the morning.)
+#Behavior data indicated the Al. zaparo are more likely to enter the arena and enter more quickly in the morning. Activity as measured by squares crossed per minute and jumps per minute both increased when the light treatment was dark. Activity means are more complicated based on morning versus afternoon - the model didn't show significance for time of day with respect to squares crossed per minute, but it did show a significant change in jumps per minute (fewer jumps in the morning.) The authors’ initial hypothesis was refuted. There was not an increase in behavioral "boldness" observed in frogs that were larger or more accurate mimics of Am. bilinguis. 
 ```{r}
 library(tidyverse) 	#Used for data organization
 library(glmmTMB) #Performing data analysis
@@ -146,9 +168,9 @@ boxplot(Bdata$EntryLatency ~ Bdata$TimeOfDay + Bdata$Day)
 ```
 
 ```{r}
-hist(Bdata$EntryLatency, main = "Entry", xlab = "Time in Seconds")
+hist(Bdata$EntryLatency, main = "Time Before Entry", xlab = "Time in Seconds")
 ## frogs entered quickly or increasingly not at all as time went on
-hist(Bdata$TimeInArena, xlab = "Time in seconds") #inverse of entry latency, most of them spent around 700-800 seconds in the arena
+hist(Bdata$TimeInArena,main = "Time in Arena", xlab = "Time in Seconds") #inverse of entry latency, most of them spent around 700-800 seconds in the arena
 ```
 
 ##Probability of entry
@@ -209,10 +231,8 @@ anova(model1, m1.posthocinteraction)
 check_collinearity(model2) ##VIF all = 1 
 ## no issues, low correlation, all good
 ```
-
-#The following model was used by the original authors; following this, we did model selection incorporating more variables and comparing them based on ANOVA and AICc values.
-
 ##Entry Latency
+#The following model was used by the original authors; after this code, we did model selection incorporating more variables and comparing them based on ANOVA and AICc values.
 ```{r}
 # Moving on from looking at entry probability to entry latency (amount of time before entering)
 latmodel <- glmmTMB(EntryLatency ~ LightTmnt + SVL + TimeOfDay + DorsalColJND + DorsalLumJND + (1|Batch/Day/Round) + (1|FocalFrog), data=Bdata, family=Gamma(link="log")) #Changed to log family because the response is no longer binary. Plotting the residuals and checking model fit, and then I'm going to move on to using two models for just body size and time of day. 
@@ -228,6 +248,7 @@ anova(latmodel, latmodel.posthocinteraction) #this did not indicate any signific
 Anova(latmodel, type="III")
 ```
 ```{r}
+#our model selection:
 latmodel0 <- glmmTMB(EntryLatency ~ 1, data=Bdata, family=Gamma(link="log"))
 latmodel1 <- glmmTMB(EntryLatency ~ LightTmnt + SVL + TimeOfDay +
 DorsalColJND + DorsalLumJND + (1|Batch/Day/Round) + (1|FocalFrog), data=Bdata, family=Gamma(link="log"))
@@ -273,7 +294,7 @@ hist(Bdata$SPMT) #skewed, log transform it
 hist(log(Bdata$SPMT)) #much more normally distributed
 ```
 ```{r}
-#Analysizing the log transformed SPMT data with a Gaussian distribution. I still don't know how or why these families are chosen as opposed to gamma etc
+#Analysizing the log transformed SPMT data with a Gaussian distribution. 
 squaremod <- glmmTMB(log(SPMT) ~ LightTmnt + TimeOfDay + SVL + DorsalColJND + DorsalLumJND + (1|Batch/Day/Round) + (1|FocalFrog), family="gaussian", data=Bdata)
 #Checking the residuals
 simulateResiduals(fittedModel=squaremod, plot=T) 
@@ -313,7 +334,7 @@ check_collinearity(squaremod1) ##VIF all = 1 or close to 1
 
 ```{r}
 boxplot(SPMT ~ LightTmnt, data = Bdata, ylab = "Squares crossed (per minute)", xlab = "Light Treatment") #they crossed more squares when it was dark
-boxplot(log(SPMT) ~ LightTmnt, data = Bdata, ylab = "log Squares crossed (per minute)", xlab = "Light Treatment") #there are fewer outliers when it's log transformed but still a lot of variation. Needs further testing
+boxplot(log(SPMT) ~ LightTmnt, data = Bdata, ylab = "log Squares crossed (per minute)", xlab = "Light Treatment") #there are fewer outliers when it's log transformed but still a lot of variation. If we keep this model, it cannot be directly compared to jumps per minute unless we make it clear that this is log transformed or we log transform both. 
 ```
 #Jumps per minute
 ```{r}
@@ -342,7 +363,7 @@ jumpmod3 <- glmmTMB(log(JPMT) ~ LightTmnt * TimeOfDay, family="gaussian", data=B
 jumpmod4 <- glmmTMB(log(JPMT) ~ LightTmnt, family="gaussian", data=Bdata)
 jumpmod5 <- glmmTMB(log(JPMT) ~ TimeOfDay, family="gaussian", data=Bdata)
 (AICc(jumpmod0))
-(AICc(jumpmod1)) #best model: all terms, corresponds with anova
+(AICc(jumpmod1)) #best model: log of jumps and including all terms, corresponds with anova
 (AICc(jumpmod2))
 (AICc(jumpmod3))
 (AICc(jumpmod4))
@@ -362,7 +383,6 @@ jumpmod5 <- glmmTMB(log(JPMT) ~ TimeOfDay, family="gaussian", data=Bdata)
 check_collinearity(jumpmod1) ##VIF all = 1 or close to 1
 ## no issues, low correlation, all good
 ```
-
 
 #First plot (adapted from original paper): Probability of Entry
 ```{r}
@@ -402,13 +422,14 @@ levels = c("Morning", "Afternoon"))
 
 ```{r}
 #Plot below is entry probability for morning and afternoon, may be better as a box plot including morning/afternoon AND light treatment. The tradeoff is that we won't be able to plot it based on frog size too. 
-(EntryProbPlot <- ggplot(data = EntryData, aes(x = SVL, y = entry, color = TimeOfDay)) +
-scale_color_manual(values = c("Morning" = "blue","Afternoon" = "orange"), name = "Time of Day") +
+ggplot(data = EntryData, aes(x = SVL, y = entry, color = TimeOfDay)) +
+scale_color_manual(values = c("Morning" = "blue","Afternoon" = "red"), name = "Time of Day") +
 geom_point(alpha = 0.5,
 shape = 20,
 position = position_jitter(height = 0.005)) +
-labs(x = "SVL (mm)",
-y = "Entry Probability") +
+labs(title = "Entry Probability vs. Frog Size & Time of Day",
+    x = "Body Size (mm)",
+    y = "Probability of Entering Arena (0 or 1)")  +
 scale_x_continuous(limits = c(0, 30), breaks = seq(0, 30, 5)) +
 scale_y_continuous(limits = c(-0.05, 1.05), breaks = seq(0, 1, 0.2)) +
 geom_smooth(method = "glm", method.args=list(family = "binomial"), se = T,
@@ -423,12 +444,11 @@ theme(axis.line = element_line(colour = "black"),
       axis.ticks.x = element_line(linewidth = 0.7),
       legend.position = c(0.12, 0.8),
       legend.title = element_text(size = 6, face = "bold"),
-      legend.text = element_text(size = 6, face = "bold"),
-      legend.key = element_rect(color = NA, fill = NA)))
+      legend.text = element_text(size = 6, face = "bold"))
 ```
+
 ```{r}
 # Entry Latency - please note this plot looks insane because as we've established, body size doesn't have a strong correlation. Either we can try to represent this differently or just leave it and explain that.
-(EntryLatencyPlot <-
 ggplot(data = EntryData,
 aes(x = SVL, y = EntryLatency, group = TimeOfDay, colour = TimeOfDay)) +
 geom_point(aes(fill = TimeOfDay), alpha = 0.5, shape = 20, size = 1) +
@@ -436,8 +456,8 @@ scale_color_manual(values = c("Morning" = "blue",
 "Afternoon" = "red"),
 name = "Time of Day") +
 geom_smooth(method = "lm", se = T) +
-labs(x = "SVL (mm)",
-y = "Entry latency (s)") +
+labs(title = "Entry Latency vs. Frog Size & Time of Day", x = "Body Size (mm)",
+y = "Entry Latency (s)") +
 scale_x_continuous(limits = c(0, 30), breaks = seq(0, 30, 5)) +
 scale_y_continuous(limits = c(0, 1000), breaks = seq(0, 1000, 200)) +
 scale_fill_discrete(breaks = c("Morning", "Afternoon")) +
@@ -455,7 +475,7 @@ guides(group = "none") +
 theme(legend.position = c(0.12, 0.8),
       legend.title = element_text(size = 6, face = "bold"), 
       legend.text = element_text(size = 6, face = "bold"),
-      legend.key = element_rect(color = NA, fill = NA)))
+      legend.key = element_rect(color = NA, fill = NA))
 ```
 ```{r}
 #Squares per minute plot, I don't know if I put in the error bars correctly
@@ -469,7 +489,7 @@ scale_y_continuous(limits = c(0, 10), breaks = seq(0, 10, 2)) +
 scale_color_manual(
 values = c("Light" = "black", "Dark" = "black"),
 name = "Treatment") +
-labs(x = "Lighting",
+labs(title = "Squares Crossed per minute vs. Light Treatment", x = "Lighting",
 y = "Average Activity (squares/min)") +
 theme_bw() +
 theme(axis.line = element_line(colour = "black"),
@@ -492,7 +512,7 @@ scale_y_continuous(limits = c(0, 10), breaks = seq(0, 10, 2)) +
 scale_color_manual(values = c("Morning" = "blue",
 "Afternoon" = "red"),
 name = "Time of Day") +
-labs(x = "Lighting",
+labs(title = "Jumps per minute vs. Time and Light Treatment", x = "Lighting",
 y = "Average Activity (jumps/min)") +
 theme_bw() +
 theme(axis.line = element_line(colour = "black"),axis.title.y = element_text(size = 9, face = "bold")) +
@@ -509,6 +529,8 @@ theme(legend.text = element_text(size = 6, face = "bold")) +
 theme(legend.key = element_rect(color = NA, fill = NA))
 )
 ```
+#Plots of best fit (log) models didn't visually represent the data any better than just plotting the means. 
+
 ```{r}
 library(tidyverse) 	#Used for data organization
 library(mgcv) #Package for GAMs
@@ -571,7 +593,7 @@ plot(glmColor, 2) #this should fit on the QQ residuals line which (as establishe
 
 
 ```{r}
-hist(data$DorsalLumJND) #skewed
+hist(data$DorsalLumJND) #skewed, which the original code handled by using a Gaussian glm and fitting the data to a curve rather than a line.
 hist(data$SVL)
 plot(glmBright,1)
 hist(glmBright$residuals) #residuals also more heavily right skewed.
@@ -668,7 +690,7 @@ chromaticplot <- ggplot(data = GAM_dS, aes(x = SVL, y = DorsalColJND)) +
   geom_point(data = single.SVL.contrastvals, aes(x = SVL, y = DorsalColJND), color = "black", alpha = 0.5, shape = 3, size = 1) + 
    geom_ribbon(aes(ymin = lower_ci, ymax = upper_ci), fill = "grey80", alpha = 0.5) + #replacement for geom_smooth_ci 
   geom_line(color = "black", linewidth=1) +
-  labs(x = "SVL (mm)", y = "Chromatic contrast (dS)")+ 
+  labs(title="Mimicry Accuracy vs. Frog Size", x = "SVL (mm)", y = "Chromatic contrast (dS)")+ 
   scale_x_continuous(limits = c(0, 30), breaks = seq(0, 30, 5)) + 
   scale_y_continuous(limits = c(0, 15), breaks = seq(0, 15, 5)) + 
   theme_bw() + #sets ggplot to a plain white background with black text
